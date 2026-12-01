@@ -423,6 +423,30 @@ has already been written — not interleaved into the per-row write loop,
 which would see not-yet-processed siblings as still active and skip the
 deletion even on a full cancel-all.
 
+## Caution list — flagged borrowers on the admin dashboard
+
+(2026-12-01, per Lauren.) She keeps a list of borrowers who've been poor
+stewards (late, no-shows, dirty/damaged returns) in the `$hit list` tab of
+the Unified sheet: title row, header row (NAME / NUMBER / REASON |
+ISSUE(S)), then one row per person — A name, B phone, C reason (free text,
+may be multi-line). `getAdminData()` (`Admin.gs`) reads it fresh on every
+dashboard load and attaches `caution: {name, reason}` (or `null`) to every
+reservation entry, matched **by phone number only** — the tab has no email
+column. `normalizePhoneKey()` strips everything but digits and keeps the
+last 10, so formatting differences, a leading `+1`, and invisible Unicode
+characters pasted from a phone's contacts app (the Joseph Escobar row
+literally has a non-breaking hyphen and a directional mark in it) all
+still match; anything under 10 digits (the title/header rows) is ignored.
+The tab is optional — renaming or deleting it just means no flags, not
+an error. If the tab is renamed, update `CAUTION_TAB`.
+
+On the dashboard (`assets/js/admin.js` `cautionHtml()`), a flagged
+borrower's card gets a red, collapsed-by-default "⚠ Caution list" box
+under the name (expand for the reason; shows "listed as X" when the tab's
+name differs from the reservation's) in every grouped section and in Past
+reservations. Searching "caution" filters to flagged cards. Purely
+informational — doesn't block or auto-decline anything; Lauren decides.
+
 ## Dedicated calendar for pickup/return invites
 
 Invites go to `LIBRARY_CALENDAR_ID` (`Code.js`) — a secondary calendar in

@@ -42,6 +42,15 @@ to preserve anything — just pick a new passcode.
 
 var ADMIN_PASSCODE = 'CHANGE_ME'; // <-- set your own passcode here
 
+var CAUTION_TAB = '$hit list';
+
+// Digits only, last 10 (drops a leading US "1" country code). Returns ''
+// for anything shorter than 10 digits so headers/blank cells never match.
+function normalizePhoneKey(v) {
+  var d = String(v == null ? '' : v).replace(/\D/g, '');
+  return d.length >= 10 ? d.slice(-10) : '';
+}
+
 function checkAdminPasscode(passcode) {
   return ADMIN_PASSCODE !== 'CHANGE_ME' && String(passcode || '') === ADMIN_PASSCODE;
 }
@@ -69,6 +78,25 @@ function getAdminData(passcode) {
     return dt.getTime() === ref.getTime();
   }
 
+  // Caution list ("$hit list" tab): borrowers Lauren has flagged as poor
+  // stewards. Matched to reservations by phone number only (the tab has no
+  // email column) — normalized to digits, last 10, so "(510) 944-9733",
+  // "510.944.9733" and "+1 5109449733" all match, and stray invisible
+  // characters pasted in from a phone's contacts app are ignored. Read
+  // fresh on every dashboard load; the tab is optional (no tab = no flags).
+  var cautionByPhone = {};
+  var cautionSheet = ss.getSheetByName(CAUTION_TAB);
+  if (cautionSheet) {
+    cautionSheet.getDataRange().getValues().forEach(function(cr) {
+      var key = normalizePhoneKey(cr[1]);
+      if (!key) return; // title/header/blank rows have no 10-digit number
+      cautionByPhone[key] = { name: String(cr[0] || '').trim(), reason: String(cr[2] || '').trim() };
+    });
+  }
+  function cautionFor(phone) {
+    return cautionByPhone[normalizePhoneKey(phone)] || null;
+  }
+
   var pending = [], tomorrowPickups = [], tomorrowReturns = [], todayReturns = [], overdue = [], overduePickups = [], upcoming = [], checkedOut = [], pastReservations = [];
   var PAST_STATUSES = ['Returned', 'Cancelled', 'Lost or Damaged'];
   var ARCHIVE_TAB = 'reservations archive';
@@ -93,6 +121,7 @@ function getAdminData(passcode) {
         name: String(r[2]).trim(),
         email: String(r[3]).trim(),
         phone: String(r[4]).trim(),
+        caution: cautionFor(r[4]),
         item: String(r[7]).trim(),
         itemId: itemIdP,
         brand: String(r[6] || '').trim(),
@@ -121,6 +150,7 @@ function getAdminData(passcode) {
       name: String(r[2]).trim(),
       email: String(r[3]).trim(),
       phone: String(r[4]).trim(),
+      caution: cautionFor(r[4]),
       item: String(r[7]).trim(),
       itemId: itemId,
       brand: String(r[6] || '').trim(),

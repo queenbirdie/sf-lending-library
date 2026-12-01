@@ -92,7 +92,18 @@ function groupItems(items) {
 }
 
 function searchTextFor(e) {
-  return [e.name, e.email, e.phone, e.item, e.itemId, e.brand, e.library].filter(Boolean).join(' ').toLowerCase();
+  return [e.name, e.email, e.phone, e.item, e.itemId, e.brand, e.library, e.caution ? 'caution' : ''].filter(Boolean).join(' ').toLowerCase();
+}
+
+// Borrower is on the "$hit list" tab (matched by phone in getAdminData()).
+// Collapsed by default so a long history doesn't swamp the card; the
+// summary line alone is enough to catch her eye before confirming.
+function cautionHtml(e) {
+  if (!e || !e.caution) return '';
+  var listedAs = e.caution.name && e.caution.name.toLowerCase() !== String(e.name || '').toLowerCase()
+    ? ' (listed as ' + esc(e.caution.name) + ')' : '';
+  return '<details class="admin-caution"><summary>&#9888; Caution list' + listedAs + '</summary>' +
+    '<div class="admin-caution-reason">' + esc(e.caution.reason || 'No reason noted.') + '</div></details>';
 }
 
 function itemLineHtml(e, showAvailability) {
@@ -419,6 +430,7 @@ function renderGroupedSection(listId, countId, items, actions, bulkDef, showLate
     }).join('');
     return '<div class="admin-card' + (group.length > 1 ? ' admin-group-card' : '') + '" data-search="' + esc(searchText) + '">' +
       '<div class="admin-card-top"><span class="admin-card-name">' + esc(first.name) + '</span><span class="admin-card-lib">' + esc(first.library) + '</span></div>' +
+      cautionHtml(first) +
       groupLabel +
       (bulkDef.hoistMeta ? metaHtml(first, showLate, emphasize) : '') +
       bulkButtonsHtml(group, actions, bulkDef) +
@@ -449,6 +461,7 @@ function renderPastReservations(listId, countId, items) {
   el.innerHTML = items.map(function(e) {
     return '<div class="admin-card" data-search="' + esc(searchTextFor(e)) + '">' +
       '<div class="admin-card-top"><span class="admin-card-name">' + esc(e.name) + '</span><span class="admin-card-lib">' + esc(e.library) + '</span></div>' +
+      cautionHtml(e) +
       itemLineHtml(e, false) +
       metaHtml(e, false) +
       '<div class="admin-card-status-line">' + pastStatusBadgeHtml(e.status) + '</div>' +

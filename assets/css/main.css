@@ -291,6 +291,9 @@ header p { font-size: 0.95rem; opacity: 0.88; }
 .admin-btn-neutral { background: var(--soft-bg); color: var(--text-secondary); }
 .admin-btn-neutral:hover { background: #e6dabd; }
 .admin-card-late { color: var(--accent); font-weight: 700; }
+.admin-caution { margin: 0.4rem 0 0.5rem; padding: 0.45rem 0.65rem; border: 1.5px solid var(--accent); border-radius: 6px; background: #FBE9E7; color: var(--ink); }
+.admin-caution summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+.admin-caution-reason { margin-top: 0.35rem; white-space: pre-line; font-size: 0.9em; }
 .admin-card.conflict { border: 2px solid #FEF3CD; }
 .admin-revise-form { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--line-soft); }
 .admin-revise-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 0.6rem; }

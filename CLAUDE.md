@@ -733,6 +733,32 @@ than one matching event, each with a direct link to open and delete.
 Deliberately doesn't delete anything itself — which copy to keep can
 differ (attendee response state, etc.), so that's left to her judgment.
 
+## Cancelling/revising one reservation deleted OTHER borrowers' invites
+
+(2026-12-07, reported by borrower Marjorie Chelius: her Dec 18 Kid &
+Travel Gear pickup invite was cancelled.) `CalendarApp`'s `getEvents(...,
+{search})` is a loose full-text match — every word, anywhere in the
+title, description or guest list — **not** a title match. Every pickup
+invite's description contains "you" and "Return date:" (and every return
+invite's contains "Pickup date:"), so `deleteInviteEvents()` (`Admin.gs`)
+— run on a full cancel or a revise — deleted any same-library invite that
+day whose text happened to contain the borrower's first name. Here, You
+Zhou's cancelled stroller reservation (return Dec 18) searched "You <>
+Kid & Travel Gear Lending Library Return" and deleted both Kid & Travel
+Gear pickups on Dec 18 (Marjorie's and Abigail Sekar's). A borrower named
+"Lauren" would match every invite (both descriptions say "WhatsApp
+Lauren"). Same-first-name borrowers in one library also collided.
+
+Fixed with `filterExactInvites(events, search, email)` (`Code.js`): keeps
+only events whose title exactly equals the expected title (apostrophes
+stripped, case-insensitive) **and** whose guest list includes the
+reservation's email. Used by `findInviteEvents()` (now takes an `email`
+arg — every caller passes it), `deleteInviteEvents()` (also takes
+`email`; the cancel path skips deletion entirely if name or email is
+blank), and `scanForDuplicateInvites()`. Never pass `{search}` results
+straight to `deleteEvent()` again. Invites already deleted by the old
+behavior aren't restored by this — run `recoverMissingInvites()`.
+
 ## All project triggers vanished except `nightlyAudit` — reminder emails silently stopped
 
 (2026-10-30, reported by Lauren: reminder emails appeared to have

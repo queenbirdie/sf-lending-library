@@ -756,7 +756,31 @@ reservation's email. Used by `findInviteEvents()` (now takes an `email`
 arg — every caller passes it), `deleteInviteEvents()` (also takes
 `email`; the cancel path skips deletion entirely if name or email is
 blank), and `scanForDuplicateInvites()`. Never pass `{search}` results
-straight to `deleteEvent()` again. Invites already deleted by the old
+straight to `deleteEvent()` again.
+
+**One invite per request, not per borrower per day** (same day, per
+Lauren — "that's not always the case"). A borrower can have several
+separate requests picking up/returning the same day in the same library
+(Marjorie made two kid-gear requests 6 minutes apart, both Dec 18), and
+each needs its own invite — but they share an identical title and guest.
+Previously `sendCalendarInvites()`'s existence check saw the first
+request's invite and silently skipped creating the second's, and the
+audits grouped by email+library+dates so they never noticed. Now
+`filterExactInvites()` also takes `itemIds`: an event only counts as a
+request's invite if its description lists at least one of that request's
+`[ItemID]`s (invites created before IDs were added to descriptions,
+2026-10-11, have no `[XX-123]` tag and fall back to title+email). The
+audits (`auditCalendarInvites()`, `nightlyAudit()`,
+`recoverMissingInvites()`, `scanForDuplicateInvites()`) now group by
+`requestKey()` (library+email+dates+submission timestamp — the same key
+as the `sent_` dedup) and get IDs from `requestItemIds()`, which returns
+`null` for a request whose rows are all `Added to existing request`
+(folded into another request's invite, so never expected to have its
+own — matches `sendPendingInvites()` skipping those). `deleteInviteEvents()`
+takes the request's item IDs too, so cancelling/revising one request
+leaves the borrower's other same-day request's invite alone.
+`adminReviseReservation()`'s recreated items now carry `id` so the new
+invite lists them. Invites already deleted by the old
 behavior aren't restored by this — run `recoverMissingInvites()`.
 
 ## All project triggers vanished except `nightlyAudit` — reminder emails silently stopped

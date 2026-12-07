@@ -14,7 +14,7 @@ version → Deploy.**
 ```javascript
 // ==========================================
 // SF LENDING LIBRARY — Google Apps Script
-// v2.0 Unified — Last updated: 2026-10-30 5:21 PM PDT
+// v2.0 Unified — Last updated: 2026-12-07 1:11 PM PST
 // ==========================================
 
 // ── Tabs ─────────────────────────────────
@@ -1030,11 +1030,31 @@ function alertInviteFailureOnce(sentKey, email, libraryKey, pickupFmt, returnFmt
 // personal calendar, so checking only the dedicated calendar would flag
 // every one of those as "missing" until it completes. Used by the
 // missing-invite audits (auditCalendarInvites(), nightlyAudit()).
-function findInviteEvents(firstName, libNameClean, dayStart, dayEnd, kind) {
+// Calendar's `search` option is a loose full-text match — every word,
+// anywhere in the title, description or guest list — NOT a title match.
+// Every pickup invite's description contains "you" and "Return date:", so
+// e.g. cancelling a borrower named "You" searched "You <> Kid & Travel Gear
+// Lending Library Return" and matched (then deleted) every OTHER Kid & Travel
+// Gear pickup that day (2026-12-07: Marjorie Chelius's and Abigail Sekar's
+// Dec 18 pickups). So `search` is only used to narrow the candidates; this
+// filter keeps only events whose title is exactly this reservation's title
+// and, when an email is given, whose guest list includes that borrower.
+function filterExactInvites(events, search, email) {
+  function norm(t) { return String(t || '').replace(/'/g, '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+  var want = norm(search);
+  var em = String(email || '').trim().toLowerCase();
+  return events.filter(function(ev) {
+    if (norm(ev.getTitle()) !== want) return false;
+    if (!em) return true;
+    return ev.getGuestList().some(function(g) { return String(g.getEmail()).trim().toLowerCase() === em; });
+  });
+}
+
+function findInviteEvents(firstName, libNameClean, dayStart, dayEnd, kind, email) {
   var search = firstName + ' <> ' + libNameClean + ' ' + kind;
-  var events = CalendarApp.getCalendarById(LIBRARY_CALENDAR_ID).getEvents(dayStart, dayEnd, { search: search });
+  var events = filterExactInvites(CalendarApp.getCalendarById(LIBRARY_CALENDAR_ID).getEvents(dayStart, dayEnd, { search: search }), search, email);
   if (events.length) return events;
-  return CalendarApp.getDefaultCalendar().getEvents(dayStart, dayEnd, { search: search });
+  return filterExactInvites(CalendarApp.getDefaultCalendar().getEvents(dayStart, dayEnd, { search: search }), search, email);
 }
 
 function sendCalendarInvites(data, items, libraryKey) {
@@ -1104,7 +1124,7 @@ function sendCalendarInvites(data, items, libraryKey) {
   var pEnd   = new Date(pickupStart); pEnd.setHours(23,59,59,999);
   var rStart = new Date(returnStart); rStart.setHours(0,0,0,0);
   var rEnd   = new Date(returnStart); rEnd.setHours(23,59,59,999);
-  if (!findInviteEvents(firstName, libNameClean, pStart, pEnd, 'Pickup').length) {
+  if (!findInviteEvents(firstName, libNameClean, pStart, pEnd, 'Pickup', email).length) {
     Calendar.Events.insert({
       summary: firstName + ' <> ' + lib.name + ' Pickup',
       location: lib.address,
@@ -1116,7 +1136,7 @@ function sendCalendarInvites(data, items, libraryKey) {
       colorId: '3'
     }, LIBRARY_CALENDAR_ID, { sendUpdates: 'all' });
   }
-  if (!findInviteEvents(firstName, libNameClean, rStart, rEnd, 'Return').length) {
+  if (!findInviteEvents(firstName, libNameClean, rStart, rEnd, 'Return', email).length) {
     Calendar.Events.insert({
       summary: firstName + ' <> ' + lib.name + ' Return',
       location: lib.address,
@@ -1227,8 +1247,8 @@ function auditCalendarInvites() {
     var rDayEnd   = new Date(returnDate); rDayEnd.setHours(23,59,59,999);
     var lib2 = getLibrary(libraryKey);
     var libNameClean = lib2.name.replace(/'/g, '');
-    var pickupEvents = findInviteEvents(firstName, libNameClean, pDayStart, pDayEnd, 'Pickup');
-    var returnEvents = findInviteEvents(firstName, libNameClean, rDayStart, rDayEnd, 'Return');
+    var pickupEvents = findInviteEvents(firstName, libNameClean, pDayStart, pDayEnd, 'Pickup', email);
+    var returnEvents = findInviteEvents(firstName, libNameClean, rDayStart, rDayEnd, 'Return', email);
     if (!pickupEvents.length || !returnEvents.length) {
       var issues = [];
       if (!pickupEvents.length) issues.push('missing pickup invite (' + Utilities.formatDate(pickupDate, tz, 'MMM d') + ')');
@@ -1365,8 +1385,8 @@ function nightlyAudit() {
     var rDayStart = new Date(returnDate); rDayStart.setHours(0,0,0,0);
     var rDayEnd   = new Date(returnDate); rDayEnd.setHours(23,59,59,999);
     var libNameClean = lib.name.replace(/'/g, '');
-    var pickupEvents = findInviteEvents(firstName, libNameClean, pDayStart, pDayEnd, 'Pickup');
-    var returnEvents = findInviteEvents(firstName, libNameClean, rDayStart, rDayEnd, 'Return');
+    var pickupEvents = findInviteEvents(firstName, libNameClean, pDayStart, pDayEnd, 'Pickup', email);
+    var returnEvents = findInviteEvents(firstName, libNameClean, rDayStart, rDayEnd, 'Return', email);
     if (!pickupEvents.length || !returnEvents.length) {
       var issues = [];
       if (!pickupEvents.length) issues.push('missing pickup invite (' + Utilities.formatDate(pickupDate, tz, 'MMM d') + ')');
@@ -2004,8 +2024,8 @@ function recoverMissingInvites() {
       var rDayEnd   = new Date(returnDate); rDayEnd.setHours(23,59,59,999);
       var lib2 = getLibrary(libraryKey);
       var libNameClean = lib2.name.replace(/'/g, '');
-      var pickupEvents = findInviteEvents(firstName, libNameClean, pDayStart, pDayEnd, 'Pickup');
-      var returnEvents = findInviteEvents(firstName, libNameClean, rDayStart, rDayEnd, 'Return');
+      var pickupEvents = findInviteEvents(firstName, libNameClean, pDayStart, pDayEnd, 'Pickup', email);
+      var returnEvents = findInviteEvents(firstName, libNameClean, rDayStart, rDayEnd, 'Return', email);
       checked[groupKey] = !pickupEvents.length || !returnEvents.length; // true = actually missing
     }
     if (!checked[groupKey]) return; // this reservation's invite already exists — leave it alone
@@ -2063,7 +2083,7 @@ function scanForDuplicateInvites() {
       var dayStart = new Date(date); dayStart.setHours(0, 0, 0, 0);
       var dayEnd   = new Date(date); dayEnd.setHours(23, 59, 59, 999);
       var search = firstName + ' <> ' + libNameClean + ' ' + kind;
-      var events = cal.getEvents(dayStart, dayEnd, { search: search });
+      var events = filterExactInvites(cal.getEvents(dayStart, dayEnd, { search: search }), search, email);
       if (events.length > 1) {
         duplicates.push(name + ' <' + email + '> — ' + libraryKey + ' — ' + events.length + ' ' + kind + ' invites on ' +
           Utilities.formatDate(date, tz, 'MMM d') + ':\n' +

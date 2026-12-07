@@ -298,7 +298,12 @@ function applyReservationStatus(sheet, row, newStatus, today, note) {
 // swallows failures rather than blocking the status write that triggered
 // it, same as adminReviseReservation()'s existing invite cleanup (which
 // this factors out, to share with the cancellation flow below).
-function deleteInviteEvents(libraryKey, firstName, pickupDate, returnDate, logContext) {
+//
+// Only deletes events whose title is exactly this reservation's title AND
+// whose guest list includes `email` (filterExactInvites() in Code.js).
+// Calendar's `search` alone is a loose any-field word match and used to
+// delete OTHER borrowers' invites (2026-12-07 — see filterExactInvites()).
+function deleteInviteEvents(libraryKey, firstName, pickupDate, returnDate, logContext, email) {
   try {
     var lib = getLibrary(libraryKey);
     var libNameClean = lib.name.replace(/'/g, '');
@@ -306,12 +311,14 @@ function deleteInviteEvents(libraryKey, firstName, pickupDate, returnDate, logCo
     if (pickupDate) {
       var pStart = new Date(pickupDate); pStart.setHours(0, 0, 0, 0);
       var pEnd = new Date(pickupDate); pEnd.setHours(23, 59, 59, 999);
-      cals.forEach(function(cal) { cal.getEvents(pStart, pEnd, { search: firstName + ' <> ' + libNameClean + ' Pickup' }).forEach(function(ev) { ev.deleteEvent(); }); });
+      var pSearch = firstName + ' <> ' + libNameClean + ' Pickup';
+      cals.forEach(function(cal) { filterExactInvites(cal.getEvents(pStart, pEnd, { search: pSearch }), pSearch, email).forEach(function(ev) { ev.deleteEvent(); }); });
     }
     if (returnDate) {
       var rStart = new Date(returnDate); rStart.setHours(0, 0, 0, 0);
       var rEnd = new Date(returnDate); rEnd.setHours(23, 59, 59, 999);
-      cals.forEach(function(cal) { cal.getEvents(rStart, rEnd, { search: firstName + ' <> ' + libNameClean + ' Return' }).forEach(function(ev) { ev.deleteEvent(); }); });
+      var rSearch = firstName + ' <> ' + libNameClean + ' Return';
+      cals.forEach(function(cal) { filterExactInvites(cal.getEvents(rStart, rEnd, { search: rSearch }), rSearch, email).forEach(function(ev) { ev.deleteEvent(); }); });
     }
   } catch (e) { Logger.log('Calendar cleanup failed' + (logContext ? ' (' + logContext + ')' : '') + ': ' + e.message); }
 }
@@ -362,7 +369,9 @@ function maybeDeleteInviteIfFullyCancelled(sheet, row, tz) {
   var first = group[0].data;
   var libraryKey = String(first[0]).trim();
   var firstName = String(first[2]).trim().split(' ')[0];
-  deleteInviteEvents(libraryKey, firstName, first[10], first[12], 'cancel');
+  var email = String(first[3]).trim();
+  if (!firstName || !email) return;
+  deleteInviteEvents(libraryKey, firstName, first[10], first[12], 'cancel', email);
 }
 
 function adminUpdateStatus(formData) {
@@ -536,7 +545,7 @@ function adminReviseReservation(formData) {
   // delete the old ones before writing new dates so stale invites don't linger.
   var hadInvites = rowInfos.some(function(r) { return r.status === 'Confirmed' || r.status === 'Lent Out' || r.status === 'Added to existing request'; });
   if (hadInvites) {
-    deleteInviteEvents(libraryKey, firstName, oldPickupDate, oldReturnDate, 'revise');
+    deleteInviteEvents(libraryKey, firstName, oldPickupDate, oldReturnDate, 'revise', String(rowInfos[0].data[3]).trim());
   }
 
   // Write the new values for every row in this batch.
